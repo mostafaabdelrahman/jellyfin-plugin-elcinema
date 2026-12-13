@@ -33,7 +33,7 @@ public class Plugin : BasePlugin<PluginConfiguration>, IHasWebPages
     public override string Name => "elCinema";
 
     /// <inheritdoc />
-    public override string Description => "Metadata and poster provider for movies from elcinema.com";
+    public override string Description => "Metadata and poster provider for movies and TV shows from elcinema.com";
 
     /// <inheritdoc />
     public override Guid Id => Guid.Parse("2b09a9db-923f-4e09-9ec6-8968f9a2de98");

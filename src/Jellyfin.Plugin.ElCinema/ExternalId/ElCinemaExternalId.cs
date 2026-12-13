@@ -1,4 +1,5 @@
 using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Providers;
@@ -22,11 +23,11 @@ public class ElCinemaExternalId : IExternalId
     public string Key => ProviderIdKey;
 
     /// <inheritdoc />
-    public ExternalIdMediaType? Type => ExternalIdMediaType.Movie;
+    public ExternalIdMediaType? Type => null;
 
     /// <inheritdoc />
     public string UrlFormatString => "https://elcinema.com/work/{0}/";
 
     /// <inheritdoc />
-    public bool Supports(IHasProviderIds item) => item is Movie;
+    public bool Supports(IHasProviderIds item) => item is Movie or Series;
 }

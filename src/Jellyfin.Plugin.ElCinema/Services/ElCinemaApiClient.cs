@@ -396,6 +396,39 @@ public class ElCinemaApiClient
     }
 
     /// <summary>
+    /// Retrieves TV show metadata for a given elCinema work ID.
+    /// </summary>
+    /// <param name="workId">elCinema work ID.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Extracted TV show metadata, or null if not found.</returns>
+    public async Task<ElCinemaShow?> GetShowDetailsAsync(string workId, CancellationToken cancellationToken)
+    {
+        var movieDetails = await GetMovieDetailsAsync(workId, cancellationToken).ConfigureAwait(false);
+        if (movieDetails == null)
+        {
+            return null;
+        }
+
+        return new ElCinemaShow
+        {
+            WorkId = movieDetails.WorkId,
+            Title = movieDetails.Title,
+            TransliteratedTitle = movieDetails.TransliteratedTitle,
+            Year = movieDetails.Year,
+            Rating = movieDetails.Rating,
+            PosterUrl = movieDetails.PosterUrl,
+            StreamUrl = movieDetails.StreamUrl,
+            Plot = movieDetails.Plot,
+            Genres = movieDetails.Genres,
+            Directors = movieDetails.Directors,
+            Writers = movieDetails.Writers,
+            Cast = movieDetails.Cast,
+            PersonIds = movieDetails.PersonIds,
+            PersonImageUrls = movieDetails.PersonImageUrls
+        };
+    }
+
+    /// <summary>
     /// Searches elCinema for actors / persons matching the provided query.
     /// </summary>
     /// <param name="query">Search query value.</param>

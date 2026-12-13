@@ -8,6 +8,7 @@ using Jellyfin.Plugin.ElCinema.ExternalId;
 using Jellyfin.Plugin.ElCinema.Services;
 using MediaBrowser.Controller.Entities;
 using MediaBrowser.Controller.Entities.Movies;
+using MediaBrowser.Controller.Entities.TV;
 using MediaBrowser.Controller.Providers;
 using MediaBrowser.Model.Entities;
 using MediaBrowser.Model.Providers;
@@ -44,7 +45,7 @@ public class ElCinemaImageProvider : IRemoteImageProvider
     public string Name => "elCinema";
 
     /// <inheritdoc />
-    public bool Supports(BaseItem item) => item is Movie or Person;
+    public bool Supports(BaseItem item) => item is Movie or Series or Person;
 
     /// <inheritdoc />
     public IEnumerable<ImageType> GetSupportedImages(BaseItem item)
@@ -87,16 +88,16 @@ public class ElCinemaImageProvider : IRemoteImageProvider
             return list;
         }
 
-        if (item is not Movie movie)
+        if (item is not (Movie or Series))
         {
             return list;
         }
 
         var workId = item.GetProviderId(ElCinemaExternalId.ProviderIdKey);
 
-        if (string.IsNullOrEmpty(workId) && !string.IsNullOrEmpty(movie.Name))
+        if (string.IsNullOrEmpty(workId) && !string.IsNullOrEmpty(item.Name))
         {
-            var searchResults = await _apiClient.SearchAsync(movie.Name, cancellationToken).ConfigureAwait(false);
+            var searchResults = await _apiClient.SearchAsync(item.Name, cancellationToken).ConfigureAwait(false);
             var match = searchResults.FirstOrDefault();
             if (match != null)
             {
@@ -109,12 +110,14 @@ public class ElCinemaImageProvider : IRemoteImageProvider
             return list;
         }
 
-        var details = await _apiClient.GetMovieDetailsAsync(workId, cancellationToken).ConfigureAwait(false);
-        if (details != null && !string.IsNullOrEmpty(details.PosterUrl))
+        var posterUrl = item is Series
+            ? (await _apiClient.GetShowDetailsAsync(workId, cancellationToken).ConfigureAwait(false))?.PosterUrl
+            : (await _apiClient.GetMovieDetailsAsync(workId, cancellationToken).ConfigureAwait(false))?.PosterUrl;
+        if (!string.IsNullOrEmpty(posterUrl))
         {
             list.Add(new RemoteImageInfo
             {
-                Url = details.PosterUrl,
+                Url = posterUrl,
                 Type = ImageType.Primary,
                 ProviderName = Name
             });

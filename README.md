@@ -5,15 +5,15 @@
 
 ## About
 
-A Jellyfin metadata and image plugin for Egyptian and Arabic movies indexed by [elCinema](https://elcinema.com/). It retrieves movie information, artwork, and linked people directly from elCinema.
+A Jellyfin metadata and image plugin for Egyptian and Arabic movies and TV shows indexed by [elCinema](https://elcinema.com/). It retrieves work information, artwork, and linked people directly from elCinema.
 
 ## Features
 
-- Arabic and transliterated movie titles
+- Arabic and transliterated movie and TV show titles
 - Production year, synopsis, community rating, and genres
 - Director, writer, and cast credits
-- Movie posters and person profile images
-- elCinema IDs and clickable elCinema movie links
+- Movie and TV show posters, plus person profile images
+- elCinema IDs and clickable elCinema work links
 - Shared request pacing, 429 backoff, and in-memory caching to reduce load on elCinema
 
 ## Compatibility
@@ -30,7 +30,7 @@ Add the plugin repository in **Dashboard > Plugins > Repositories** using this m
 
 `https://raw.githubusercontent.com/mostafaabdelrahman/jellyfin-plugin-elcinema/main/manifest.json`
 
-After a release has been published, install **elCinema**, restart Jellyfin, enable it as a movie metadata downloader in the library settings, and refresh movie metadata.
+After a release has been published, install **elCinema**, restart Jellyfin, enable it as a metadata downloader in the library settings, and refresh movie or TV show metadata.
 
 ## Latest Release
 
@@ -50,8 +50,8 @@ For Docker installations, use the server's configured plugin data directory, com
 
 The plugin configuration page includes:
 
-- **Prefer Arabic title**: use the Arabic title as the movie name; otherwise use the transliterated title when available.
-- **Import actors**, **Import directors**, and **Import writers**: enable or disable the corresponding movie credits.
+- **Prefer Arabic title**: use the Arabic title as the item name; otherwise use the transliterated title when available.
+- **Import actors**, **Import directors**, and **Import writers**: enable or disable the corresponding work credits.
 - **User-Agent**: HTTP User-Agent used for elCinema requests.
 
 ## Build
@@ -82,7 +82,7 @@ The four-part `vX.Y.Z.W` tag must exactly match the project version. The workflo
 
 ## Rate Limiting
 
-Requests to elCinema are serialized and paced. Movie and person details are cached in memory; HTTP 429 responses trigger a cooldown using `Retry-After` when provided, or exponential backoff otherwise. The cache is process-local and is cleared when Jellyfin restarts.
+Requests to elCinema are serialized and paced. Work and person details are cached in memory; HTTP 429 responses trigger a cooldown using `Retry-After` when provided, or exponential backoff otherwise. The cache is process-local and is cleared when Jellyfin restarts.
 
 ## License
 
