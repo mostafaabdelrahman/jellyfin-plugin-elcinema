@@ -31,12 +31,26 @@ public class ElCinemaExternalUrlProvider : IExternalUrlProvider
             return new[] { $"https://elcinema.com/person/{Uri.EscapeDataString(personId)}/" };
         }
 
-        if (item is not (Movie or Series))
+        var workId = item.GetProviderId(ElCinemaExternalId.ProviderIdKey);
+        if (item is Episode episode)
+        {
+            var episodeId = episode.GetProviderId(ElCinemaExternalId.EpisodeProviderIdKey);
+            if (string.IsNullOrWhiteSpace(workId) || string.IsNullOrWhiteSpace(episodeId))
+            {
+                return Array.Empty<string>();
+            }
+
+            return new[]
+            {
+                $"https://elcinema.com/work/{Uri.EscapeDataString(workId)}/episodes/{Uri.EscapeDataString(episodeId)}/"
+            };
+        }
+
+        if (item is not (Movie or Series or Season))
         {
             return Array.Empty<string>();
         }
 
-        var workId = item.GetProviderId(ElCinemaExternalId.ProviderIdKey);
         if (string.IsNullOrWhiteSpace(workId))
         {
             return Array.Empty<string>();

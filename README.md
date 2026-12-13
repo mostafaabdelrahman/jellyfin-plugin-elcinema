@@ -10,9 +10,10 @@ A Jellyfin metadata and image plugin for Egyptian and Arabic movies and TV shows
 ## Features
 
 - Arabic and transliterated movie and TV show titles
-- Production year, synopsis, community rating, and genres
+- Production year, synopsis, community rating, and genres for works and seasons
 - Director, writer, and cast credits
-- Movie and TV show posters, plus person profile images
+- Movie, TV show, season, and episode posters, plus person profile images
+- Episode titles and synopses from season episode listings
 - elCinema IDs and clickable elCinema work links
 - Shared request pacing, 429 backoff, and in-memory caching to reduce load on elCinema
 
@@ -30,7 +31,7 @@ Add the plugin repository in **Dashboard > Plugins > Repositories** using this m
 
 `https://raw.githubusercontent.com/mostafaabdelrahman/jellyfin-plugin-elcinema/main/manifest.json`
 
-After a release has been published, install **elCinema**, restart Jellyfin, enable it as a metadata downloader in the library settings, and refresh movie or TV show metadata.
+After a release has been published, install **elCinema**, restart Jellyfin, enable it as a metadata downloader in the library settings, and refresh movie, TV show, season, or episode metadata.
 
 ## Latest Release
 

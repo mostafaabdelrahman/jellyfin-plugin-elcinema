@@ -21,10 +21,12 @@ public class ElCinemaApiClient
 {
     private static readonly TimeSpan MinimumRequestInterval = TimeSpan.FromMilliseconds(1200);
     private static readonly TimeSpan MovieCacheDuration = TimeSpan.FromHours(6);
+    private static readonly TimeSpan EpisodeCacheDuration = TimeSpan.FromHours(6);
     private static readonly TimeSpan PersonCacheDuration = TimeSpan.FromHours(24);
     private static readonly TimeSpan RateLimitedPersonCacheDuration = TimeSpan.FromMinutes(2);
     private static readonly SemaphoreSlim RequestGate = new(1, 1);
     private static readonly ConcurrentDictionary<string, CacheEntry<ElCinemaMovie>> MovieDetailsCache = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, CacheEntry<List<ElCinemaEpisode>>> EpisodeDetailsCache = new(StringComparer.Ordinal);
     private static readonly ConcurrentDictionary<string, CacheEntry<ElCinemaPerson>> PersonDetailsCache = new(StringComparer.Ordinal);
     private static DateTimeOffset _nextRequestAt = DateTimeOffset.MinValue;
     private static int _consecutiveRateLimits;
@@ -185,6 +187,8 @@ public class ElCinemaApiClient
             var panelH1 = document.QuerySelector("div.panel.jumbo h1");
             if (panelH1 != null)
             {
+                metadata.SeasonNumber = ParseSeasonNumber(panelH1.TextContent);
+
                 var titleArSpan = panelH1.QuerySelector("span[dir=\"rtl\"]");
                 if (titleArSpan != null)
                 {
@@ -248,6 +252,31 @@ public class ElCinemaApiClient
                     if (!string.IsNullOrEmpty(genreText) && !metadata.Genres.Contains(genreText))
                     {
                         metadata.Genres.Add(genreText);
+                    }
+                }
+            }
+
+            foreach (var partsList in document.QuerySelectorAll("ul.list-separator.list-title"))
+            {
+                var heading = partsList.QuerySelector("li")?.TextContent ?? string.Empty;
+                if (!heading.Contains("part", StringComparison.OrdinalIgnoreCase)
+                    && !heading.Contains("جزء", StringComparison.Ordinal)
+                    && !heading.Contains("أجزاء", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                foreach (var anchor in partsList.QuerySelectorAll("a[href*='/work/']"))
+                {
+                    var relatedWorkMatch = Regex.Match(anchor.GetAttribute("href") ?? string.Empty, @"/work/(\d+)");
+                    if (relatedWorkMatch.Success)
+                    {
+                        var relatedWorkId = relatedWorkMatch.Groups[1].Value;
+                        if (!string.Equals(relatedWorkId, workId, StringComparison.Ordinal)
+                            && !metadata.RelatedWorkIds.Contains(relatedWorkId))
+                        {
+                            metadata.RelatedWorkIds.Add(relatedWorkId);
+                        }
                     }
                 }
             }
@@ -415,6 +444,7 @@ public class ElCinemaApiClient
             Title = movieDetails.Title,
             TransliteratedTitle = movieDetails.TransliteratedTitle,
             Year = movieDetails.Year,
+            SeasonNumber = movieDetails.SeasonNumber,
             Rating = movieDetails.Rating,
             PosterUrl = movieDetails.PosterUrl,
             StreamUrl = movieDetails.StreamUrl,
@@ -424,8 +454,158 @@ public class ElCinemaApiClient
             Writers = movieDetails.Writers,
             Cast = movieDetails.Cast,
             PersonIds = movieDetails.PersonIds,
-            PersonImageUrls = movieDetails.PersonImageUrls
+            PersonImageUrls = movieDetails.PersonImageUrls,
+            RelatedWorkIds = movieDetails.RelatedWorkIds
         };
+    }
+
+    /// <summary>
+    /// Finds the elCinema work ID for a season linked from a series work page.
+    /// </summary>
+    /// <param name="seriesWorkId">The series or first-season work ID.</param>
+    /// <param name="seasonNumber">The requested season number.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>The matching season work ID, or null if no linked season matches.</returns>
+    public async Task<string?> GetSeasonWorkIdAsync(
+        string seriesWorkId,
+        int? seasonNumber,
+        CancellationToken cancellationToken)
+    {
+        var seriesDetails = await GetMovieDetailsAsync(seriesWorkId, cancellationToken).ConfigureAwait(false);
+        if (seriesDetails == null)
+        {
+            return null;
+        }
+
+        if (!seasonNumber.HasValue)
+        {
+            return seriesWorkId;
+        }
+
+        if (seriesDetails.SeasonNumber == seasonNumber)
+        {
+            return seriesWorkId;
+        }
+
+        foreach (var relatedWorkId in seriesDetails.RelatedWorkIds)
+        {
+            var relatedWork = await GetMovieDetailsAsync(relatedWorkId, cancellationToken).ConfigureAwait(false);
+            if (relatedWork?.SeasonNumber == seasonNumber)
+            {
+                return relatedWorkId;
+            }
+        }
+
+        if (seasonNumber == 1 && !seriesDetails.SeasonNumber.HasValue)
+        {
+            return seriesWorkId;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Retrieves episode metadata from an elCinema season's episodes page.
+    /// </summary>
+    /// <param name="seasonWorkId">The elCinema season work ID.</param>
+    /// <param name="cancellationToken">Cancellation token.</param>
+    /// <returns>Episodes listed for that work.</returns>
+    public async Task<IEnumerable<ElCinemaEpisode>> GetEpisodesAsync(string seasonWorkId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(seasonWorkId))
+        {
+            return Array.Empty<ElCinemaEpisode>();
+        }
+
+        if (TryGetCached(EpisodeDetailsCache, seasonWorkId, out var cachedEpisodes))
+        {
+            return cachedEpisodes!;
+        }
+
+        var url = $"https://elcinema.com/work/{seasonWorkId}/episodes/";
+
+        try
+        {
+            var httpClient = _httpClientFactory.CreateClient("Default");
+            var userAgent = Plugin.Instance?.Configuration.UserAgent ?? "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
+            using var request = new HttpRequestMessage(HttpMethod.Get, url);
+            request.Headers.UserAgent.ParseAdd(userAgent);
+            request.Headers.AcceptLanguage.ParseAdd("en-US,en;q=0.9,ar;q=0.8");
+
+            using var response = await SendElCinemaRequestAsync(httpClient, request, cancellationToken).ConfigureAwait(false);
+            if (!response.IsSuccessStatusCode)
+            {
+                _logger.LogWarning("elCinema episodes HTTP GET {Url} returned status code {StatusCode}", url, response.StatusCode);
+                return Array.Empty<ElCinemaEpisode>();
+            }
+
+            var htmlContent = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
+            var document = await _browsingContext.OpenAsync(req => req.Content(htmlContent), cancellationToken).ConfigureAwait(false);
+            var posterUrl = document.QuerySelector("meta[property='og:image']")?.GetAttribute("content") ?? string.Empty;
+            var episodes = new List<ElCinemaEpisode>();
+
+            foreach (var episodeList in document.QuerySelectorAll("ul[id^='episode_']"))
+            {
+                var row = episodeList.Closest(".row");
+                var labelText = episodeList.TextContent;
+                var episodeMatch = Regex.Match(labelText, @"(?:episode|حلقة)\D*(\d+)", RegexOptions.IgnoreCase);
+                if (!episodeMatch.Success
+                    || !int.TryParse(episodeMatch.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var episodeNumber))
+                {
+                    continue;
+                }
+
+                var seasonMatch = Regex.Match(labelText, @"(?:season|part|الجزء)\D*(\d+)", RegexOptions.IgnoreCase);
+                int? seasonNumber = null;
+                if (seasonMatch.Success
+                    && int.TryParse(seasonMatch.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsedSeasonNumber))
+                {
+                    seasonNumber = parsedSeasonNumber;
+                }
+
+                var moreLink = row?.NextElementSibling?.QuerySelector("a[href*='/episodes/']");
+                var episodeIdMatch = Regex.Match(moreLink?.GetAttribute("href") ?? string.Empty, @"/episodes/(\d+)");
+                var title = row?.QuerySelector("h6")?.TextContent.Trim() ?? string.Empty;
+                var overview = row?.QuerySelector("p")?.TextContent.Trim() ?? string.Empty;
+
+                episodes.Add(new ElCinemaEpisode
+                {
+                    EpisodeId = episodeIdMatch.Success ? episodeIdMatch.Groups[1].Value : string.Empty,
+                    SeasonNumber = seasonNumber,
+                    EpisodeNumber = episodeNumber,
+                    Title = string.IsNullOrWhiteSpace(title) ? $"Episode {episodeNumber}" : title,
+                    Overview = Regex.Replace(overview, @"\s+", " "),
+                    PosterUrl = posterUrl
+                });
+            }
+
+            AddToCache(EpisodeDetailsCache, seasonWorkId, episodes, EpisodeCacheDuration);
+            return episodes;
+        }
+        catch (Exception ex)
+        {
+            _logger.LogError(ex, "Error fetching elCinema episodes for work ID '{WorkId}'", seasonWorkId);
+            return Array.Empty<ElCinemaEpisode>();
+        }
+    }
+
+    private static int? ParseSeasonNumber(string title)
+    {
+        var seasonMatch = Regex.Match(title, @"\bS(?:eason)?\s*#?\s*(\d+)\b", RegexOptions.IgnoreCase);
+        if (!seasonMatch.Success)
+        {
+            seasonMatch = Regex.Match(title, @"(?:الموسم|الجزء|جزء)\s*#?\s*(\d+)", RegexOptions.IgnoreCase);
+        }
+
+        if (!seasonMatch.Success)
+        {
+            seasonMatch = Regex.Match(title, @"\b(\d+)\s*\(\d{4}\)");
+        }
+
+        return seasonMatch.Success
+            && int.TryParse(seasonMatch.Groups[1].Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var seasonNumber)
+                ? seasonNumber
+                : null;
     }
 
     /// <summary>

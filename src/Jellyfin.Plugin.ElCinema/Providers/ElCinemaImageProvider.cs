@@ -45,7 +45,7 @@ public class ElCinemaImageProvider : IRemoteImageProvider
     public string Name => "elCinema";
 
     /// <inheritdoc />
-    public bool Supports(BaseItem item) => item is Movie or Series or Person;
+    public bool Supports(BaseItem item) => item is Movie or Series or Season or Episode or Person;
 
     /// <inheritdoc />
     public IEnumerable<ImageType> GetSupportedImages(BaseItem item)
@@ -88,14 +88,31 @@ public class ElCinemaImageProvider : IRemoteImageProvider
             return list;
         }
 
-        if (item is not (Movie or Series))
+        if (item is not (Movie or Series or Season or Episode))
         {
             return list;
         }
 
         var workId = item.GetProviderId(ElCinemaExternalId.ProviderIdKey);
 
-        if (string.IsNullOrEmpty(workId) && !string.IsNullOrEmpty(item.Name))
+        if (string.IsNullOrEmpty(workId) && item is Season season)
+        {
+            var seriesWorkId = season.Series?.GetProviderId(ElCinemaExternalId.ProviderIdKey);
+            if (!string.IsNullOrWhiteSpace(seriesWorkId))
+            {
+                workId = await _apiClient.GetSeasonWorkIdAsync(seriesWorkId, season.IndexNumber, cancellationToken).ConfigureAwait(false);
+            }
+        }
+        else if (string.IsNullOrEmpty(workId) && item is Episode episode)
+        {
+            var seriesWorkId = episode.Series?.GetProviderId(ElCinemaExternalId.ProviderIdKey);
+            if (!string.IsNullOrWhiteSpace(seriesWorkId))
+            {
+                workId = await _apiClient.GetSeasonWorkIdAsync(seriesWorkId, episode.ParentIndexNumber, cancellationToken).ConfigureAwait(false);
+            }
+        }
+
+        if (string.IsNullOrEmpty(workId) && (item is Movie or Series) && !string.IsNullOrEmpty(item.Name))
         {
             var searchResults = await _apiClient.SearchAsync(item.Name, cancellationToken).ConfigureAwait(false);
             var match = searchResults.FirstOrDefault();
@@ -110,9 +127,9 @@ public class ElCinemaImageProvider : IRemoteImageProvider
             return list;
         }
 
-        var posterUrl = item is Series
-            ? (await _apiClient.GetShowDetailsAsync(workId, cancellationToken).ConfigureAwait(false))?.PosterUrl
-            : (await _apiClient.GetMovieDetailsAsync(workId, cancellationToken).ConfigureAwait(false))?.PosterUrl;
+        var posterUrl = item is Movie
+            ? (await _apiClient.GetMovieDetailsAsync(workId, cancellationToken).ConfigureAwait(false))?.PosterUrl
+            : (await _apiClient.GetShowDetailsAsync(workId, cancellationToken).ConfigureAwait(false))?.PosterUrl;
         if (!string.IsNullOrEmpty(posterUrl))
         {
             list.Add(new RemoteImageInfo

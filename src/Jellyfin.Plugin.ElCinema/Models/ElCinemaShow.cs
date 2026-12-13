@@ -29,6 +29,11 @@ public class ElCinemaShow
     public int? Year { get; set; }
 
     /// <summary>
+    /// Gets or sets the season number when this work represents a season.
+    /// </summary>
+    public int? SeasonNumber { get; set; }
+
+    /// <summary>
     /// Gets or sets the community star rating.
     /// </summary>
     public float? Rating { get; set; }
@@ -77,4 +82,9 @@ public class ElCinemaShow
     /// Gets or sets person image URLs keyed by elCinema person ID.
     /// </summary>
     public Dictionary<string, string> PersonImageUrls { get; set; } = new();
+
+    /// <summary>
+    /// Gets or sets related season work IDs linked from this work page.
+    /// </summary>
+    public List<string> RelatedWorkIds { get; set; } = new();
 }

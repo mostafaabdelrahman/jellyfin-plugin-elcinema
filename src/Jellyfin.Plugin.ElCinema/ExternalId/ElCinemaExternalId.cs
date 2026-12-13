@@ -16,6 +16,11 @@ public class ElCinemaExternalId : IExternalId
     /// </summary>
     public const string ProviderIdKey = "ElCinema";
 
+    /// <summary>
+    /// Provider key for an individual elCinema episode identifier.
+    /// </summary>
+    public const string EpisodeProviderIdKey = "ElCinemaEpisode";
+
     /// <inheritdoc />
     public string ProviderName => "elCinema";
 
@@ -29,5 +34,5 @@ public class ElCinemaExternalId : IExternalId
     public string UrlFormatString => "https://elcinema.com/work/{0}/";
 
     /// <inheritdoc />
-    public bool Supports(IHasProviderIds item) => item is Movie or Series;
+    public bool Supports(IHasProviderIds item) => item is Movie or Series or Season;
 }
